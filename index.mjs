@@ -1,0 +1,296 @@
+import { randomUUID } from "node:crypto"
+import {
+  API_BASE,
+  DEFAULT_CHANNEL_ID,
+  ICON,
+  ORIGIN,
+  PROVIDER,
+  PROVIDER_NAME,
+  SDK,
+  USER_AGENT,
+  WEBSITE,
+} from "./src/context.mjs"
+import { chatOnce, listMessages, promptTextOf, sendMessage, sortMessages, waitForReply } from "./src/chat.mjs"
+import { channelModel, fetchAgentModelId, fetchConversationItems, fetchConversations, fetchModelCatalogue, modelLabelOf, resolveChannel, staticModelMap } from "./src/models.mjs"
+import { browserLogin } from "./src/browser-login.mjs"
+import { readUsage } from "./src/usage.mjs"
+import { importFromDesktop, readDesktopAuth } from "./src/desktop-import.mjs"
+
+const VERSION = "0.1.7"
+const LOGIN_URL = "https://sophteam.sophnet.com/?invite=QEN29U"
+
+function forwardSignal(source, controller) {
+  if (typeof source?.addEventListener === "function") {
+    if (source.aborted) {
+      controller.abort()
+      return
+    }
+    source.addEventListener("abort", () => controller.abort(), { once: true })
+    return
+  }
+  if (source?.aborted === true) controller.abort()
+}
+
+function estimateTokens(text) {
+  return Math.max(1, Math.ceil(String(text || "").length / 4))
+}
+
+function credentialOf(auth) {
+  if (!auth || typeof auth !== "object") return ""
+  return String(auth.key ?? auth.apiKey ?? auth.access ?? "").trim()
+}
+
+function errorResponse(status, code, message) {
+  return new Response(JSON.stringify({ error: { code, message: String(message || code), type: "sophteam_error", param: null } }), {
+    status,
+    headers: { "content-type": "application/json" },
+  })
+}
+
+function sse(payload) {
+  return `data: ${JSON.stringify(payload)}\n\n`
+}
+
+async function handleChatRequest(fetchImpl, cred, channelId, body, init, timing) {
+  const promptText = promptTextOf(body?.messages)
+  if (!promptText) return errorResponse(400, "invalid_request", "messages 里没有可发送的文本")
+  const model = String(body?.model || channelId)
+  const id = `chatcmpl-${randomUUID()}`
+  const created = Math.floor(timing.now() / 1000)
+  const stream = body?.stream === true
+  const signal = init?.signal
+
+  const before = await listMessages(fetchImpl, cred, channelId, { limit: 30, signal })
+  const beforeIds = new Set(before.map((m) => String(m?.message_id ?? m?.id ?? "")).filter(Boolean))
+  const sent = await sendMessage(fetchImpl, cred, channelId, promptText, { signal })
+  const sentId = String(sent?.message_id ?? sent?.comet_message_id ?? sent?.id ?? "")
+  const waitOptions = { beforeIds, sentMessageId: sentId, signal, pollMs: timing.pollMs, idlePolls: timing.idlePolls, timeoutMs: timing.timeoutMs }
+
+  if (!stream) {
+    const text = await waitForReply(fetchImpl, cred, channelId, waitOptions)
+    const usage = { prompt_tokens: estimateTokens(promptText), completion_tokens: estimateTokens(text), total_tokens: estimateTokens(promptText) + estimateTokens(text) }
+    return new Response(
+      JSON.stringify({ id, object: "chat.completion", created, model, choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }], usage }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    )
+  }
+
+  const encoder = new TextEncoder()
+  const streamBody = new ReadableStream({
+    async start(controller) {
+      const push = (payload) => {
+        try {
+          controller.enqueue(encoder.encode(sse(payload)))
+        } catch {}
+      }
+      push({ id, object: "chat.completion.chunk", created, model, choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] })
+      try {
+        await waitForReply(fetchImpl, cred, channelId, {
+          ...waitOptions,
+          onDelta: (delta) => push({ id, object: "chat.completion.chunk", created, model, choices: [{ index: 0, delta: { content: delta }, finish_reason: null }] }),
+        })
+        push({ id, object: "chat.completion.chunk", created, model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })
+        try {
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"))
+        } catch {}
+      } catch (error) {
+        push({ error: { code: "upstream_error", message: String(error?.message || error) } })
+        try {
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"))
+        } catch {}
+      } finally {
+        try {
+          controller.close()
+        } catch {}
+      }
+    },
+  })
+  return new Response(streamBody, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" } })
+}
+
+export const SophteamPlugin = async (_input = {}, options = {}) => {
+  const fetchImpl = typeof options?.fetch === "function" ? options.fetch : globalThis.fetch
+  const timing = {
+    now: typeof options?.now === "function" ? options.now : () => Date.now(),
+    pollMs: Number.isFinite(options?.pollMs) ? options.pollMs : 1200,
+    idlePolls: Number.isFinite(options?.idlePolls) ? options.idlePolls : 3,
+    timeoutMs: Number.isFinite(options?.timeoutMs) ? options.timeoutMs : 120000,
+  }
+  const baseUrl = String(options?.baseUrl || `${ORIGIN}/v1`).replace(/\/+$/, "")
+
+  return {
+    config: async (cfg) => {
+      cfg.provider ??= {}
+      cfg.provider[PROVIDER] ??= {
+        name: PROVIDER_NAME,
+        npm: SDK,
+        api: baseUrl,
+        website: WEBSITE,
+        models: staticModelMap(),
+      }
+    },
+
+    auth: {
+      provider: PROVIDER,
+      icon: ICON,
+      maxConcurrency: 2,
+
+      methods: [
+        {
+          type: "oauth",
+          label: "浏览器登录",
+          labels: { en: "Sign in with browser", zh: "浏览器登录" },
+          authorize(_inputs, { signal } = {}) {
+            const controller = new AbortController()
+            forwardSignal(signal, controller)
+            const pending = browserLogin({ signal: controller.signal })
+            return {
+              url: LOGIN_URL,
+              instructions: "在弹出的浏览器窗口里登录 Sophteam，登录成功后自动完成。",
+              method: "auto",
+              opened: true,
+              callback(_code, options) {
+                forwardSignal(options?.signal ?? options, controller)
+                return pending
+              },
+            }
+          },
+        },
+        {
+          type: "api",
+          keyless: true,
+          label: "从本机 SophCode 客户端导入",
+          labels: { en: "Import from SophCode desktop" },
+          async authorize(_inputs, opts = {}) {
+            try {
+              return await importFromDesktop()
+            } catch (error) {
+              return { type: "failed", error: String(error?.message || error) }
+            }
+          },
+        },
+      ],
+
+      async refresh(auth) {
+        try {
+          const fresh = await readDesktopAuth()
+          if (!fresh || !fresh.token) return undefined
+          const key = `Bearer ${fresh.token}`
+          if (auth?.key === key) return undefined
+          return { key, expires: fresh.expires || undefined }
+        } catch {
+          return undefined
+        }
+      },
+
+      async usage(getAuth) {
+        const auth = (await getAuth()) || {}
+        const cred = credentialOf(auth)
+        if (!cred) return { error: "尚未登录 Sophteam：请先登录", windows: [] }
+        try {
+          return await readUsage(fetchImpl, cred)
+        } catch (error) {
+          if (error?.signIn === "expired") return { error: "Sophteam 登录已过期，请重新登录", windows: [], signIn: "expired" }
+          return { error: `Sophteam 额度查询失败：${(error && error.message) || error}`, windows: [] }
+        }
+      },
+
+      async loader(getAuth) {
+        const auth = (await getAuth()) || {}
+        const cred = credentialOf(auth)
+        return {
+          baseURL: baseUrl,
+          apiKey: cred,
+          headers: { "user-agent": USER_AGENT },
+          async fetch(input, init) {
+            const url = String(input && input.url ? input.url : input)
+            if (!/\/chat\/completions/.test(url)) {
+              if (!/\/models/.test(url)) return errorResponse(501, "not_implemented", `Sophteam 插件不代理 ${url}`)
+              const models = await fetchConversations(fetchImpl, cred, { signal: init?.signal }).catch(() => null)
+              const data = Object.keys(models || staticModelMap()).map((id) => ({ id, object: "model", owned_by: PROVIDER }))
+              return new Response(JSON.stringify({ object: "list", data }), { status: 200, headers: { "content-type": "application/json" } })
+            }
+            if (!cred) return errorResponse(401, "sign_in_required", "尚未登录 Sophteam：请先登录")
+            let body
+            try {
+              body = JSON.parse(String(init?.body || "{}"))
+            } catch {
+              return errorResponse(400, "invalid_request", "请求体不是合法 JSON")
+            }
+            const rawModel = String(body?.model || "").trim()
+            const channelId = rawModel.startsWith("sophteam/") ? rawModel.slice("sophteam/".length) : rawModel
+            if (!/^ch_[A-Za-z0-9_-]+$/.test(channelId)) return errorResponse(404, "model_not_found", `不是有效的 Sophteam 频道 id：${rawModel || "(空)"}`)
+            try {
+              return await handleChatRequest(fetchImpl, cred, channelId, body, init, timing)
+            } catch (error) {
+              if (error?.signIn === "expired") return errorResponse(401, "session_expired", error.message)
+              if (error?.name === "AbortError") return errorResponse(499, "client_canceled", "请求已取消")
+              if (error?.status === 404) return errorResponse(404, "model_not_found", error.message)
+              return errorResponse(502, "upstream_error", String(error?.message || error))
+            }
+          },
+        }
+      },
+    },
+
+    provider: {
+      id: PROVIDER,
+      async models(provider, { auth } = {}) {
+        const cred = credentialOf(auth)
+        if (!cred) return provider.models
+        try {
+          const items = await fetchConversationItems(fetchImpl, cred)
+          if (!items.length) return provider.models
+          let catalogue = new Map()
+          try {
+            catalogue = await fetchModelCatalogue(fetchImpl, cred)
+          } catch {}
+          const entries = await Promise.all(
+            items.map(async (item) => {
+              let label = item.name
+              if (item.agentId && catalogue.size) {
+                try {
+                  const modelId = await fetchAgentModelId(fetchImpl, cred, item.agentId)
+                  const meta = catalogue.get(modelId)
+                  if (meta) label = modelLabelOf(item.name, meta)
+                } catch {}
+              }
+              return [item.id, channelModel(item.id, label)]
+            }),
+          )
+          const live = Object.fromEntries(entries)
+          const merged = { ...(provider.models || {}), ...live }
+          return Object.keys(merged).length ? merged : provider.models
+        } catch (error) {
+          if (error?.signIn === "expired") {
+            const expired = new Error("Sophteam 登录已失效，请重新登录")
+            expired.signIn = "expired"
+            throw expired
+          }
+          return provider.models
+        }
+      },
+    },
+  }
+}
+
+export const _internal = {
+  VERSION,
+  API_BASE,
+  estimateTokens,
+  credentialOf,
+  promptTextOf,
+  sortMessages,
+  sendMessage,
+  listMessages,
+  waitForReply,
+  chatOnce,
+  staticModelMap,
+  resolveChannel,
+  fetchConversations,
+  fetchConversationItems,
+  fetchModelCatalogue,
+  fetchAgentModelId,
+  modelLabelOf,
+  browserLogin,
+}

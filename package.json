@@ -1,0 +1,51 @@
+{
+  "name": "magpie-sophteam",
+  "version": "0.1.7",
+  "description": "magpie / OpenCode 供应商插件：用 Cookie 登录 Sophteam（sophteam.sophnet.com），把频道里的 Agent 聊天当成模型调用 —— 发消息、轮询收集 Agent 回复、支持流式。",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "src",
+    "README.md",
+    "AGENTS.md",
+    "ERROR-CODES.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "registry-entry.json"
+  ],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "opencode",
+    "opencode-auth",
+    "opencode-plugin",
+    "provider",
+    "sophteam",
+    "sophnet"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node scripts/check.mjs"
+  },
+  "magpie": {
+    "icon": "https://sophteam.sophnet.com/assets/sophteam-logo.jpg",
+    "name": "Sophteam",
+    "maxConcurrency": 2,
+    "summary": {
+      "zh": "接 Sophteam（sophteam.sophnet.com）网页版：浏览器登录或粘贴 Cookie，频道作为模型，发消息后在频道里等 Agent 回复并流式返回。",
+      "en": "Drive Sophteam's web app (sophteam.sophnet.com) as a model provider: sign in with browser or paste your Cookie, channels become models, messages are sent to the channel and the Agent's reply is streamed back."
+    },
+    "providers": {
+      "sophteam": {
+        "name": "Sophteam",
+        "website": "https://sophteam.sophnet.com"
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "package": "magpie-sophteam",
+  "name": "Sophteam",
+  "providers": [
+    "sophteam"
+  ],
+  "summary": {
+    "en": "Use Sophteam's web chat channels as a magpie model provider: paste your Cookie, channels become models, messages go to the channel and the Agent's reply comes back (streaming supported).",
+    "zh": "把 Sophteam（sophteam.sophnet.com）网页版频道聊天接成 magpie 供应商：粘贴 Cookie 登录，频道就是模型，发消息后收集 Agent 回复并支持流式返回。"
+  }
+}
