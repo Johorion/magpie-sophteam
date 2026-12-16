@@ -5,7 +5,7 @@
     "sophteam"
   ],
   "summary": {
-    "en": "Use Sophteam's web chat channels as a magpie model provider: paste your Cookie, channels become models, messages go to the channel and the Agent's reply comes back (streaming supported).",
-    "zh": "把 Sophteam（sophteam.sophnet.com）网页版频道聊天接成 magpie 供应商：粘贴 Cookie 登录，频道就是模型，发消息后收集 Agent 回复并支持流式返回。"
+    "en": "Use Sophteam's web chat channels as a magpie provider: browser login (invite link) or local SophCode desktop import; channels are models, labeled with backing model and multiplier, with balance and usage quota.",
+    "zh": "把 Sophteam（sophteam.sophnet.com）网页版频道聊天接成 magpie 供应商：浏览器登录（带邀请链接）或从本机 SophCode 客户端导入，频道就是模型，显示背后模型与倍率，含余额与用量额度。"
   }
 }

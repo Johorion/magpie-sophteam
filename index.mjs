@@ -16,7 +16,7 @@ import { browserLogin } from "./src/browser-login.mjs"
 import { readUsage } from "./src/usage.mjs"
 import { importFromDesktop, readDesktopAuth } from "./src/desktop-import.mjs"
 
-const VERSION = "0.1.7"
+const VERSION = "0.1.8"
 const LOGIN_URL = "https://sophteam.sophnet.com/?invite=QEN29U"
 
 function forwardSignal(source, controller) {

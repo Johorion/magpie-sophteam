@@ -1,7 +1,7 @@
 {
   "name": "magpie-sophteam",
-  "version": "0.1.7",
-  "description": "magpie / OpenCode 供应商插件：用 Cookie 登录 Sophteam（sophteam.sophnet.com），把频道里的 Agent 聊天当成模型调用 —— 发消息、轮询收集 Agent 回复、支持流式。",
+  "version": "0.1.8",
+  "description": "magpie / OpenCode 供应商插件：把 Sophteam（sophteam.sophnet.com）网页版频道聊天接成模型 —— 浏览器登录（邀请链接）或本机 SophCode 客户端导入，频道即模型，显示背后模型与倍率，含余额/用量额度。",
   "type": "module",
   "main": "./index.mjs",
   "exports": "./index.mjs",
@@ -38,8 +38,8 @@
     "name": "Sophteam",
     "maxConcurrency": 2,
     "summary": {
-      "zh": "接 Sophteam（sophteam.sophnet.com）网页版：浏览器登录或粘贴 Cookie，频道作为模型，发消息后在频道里等 Agent 回复并流式返回。",
-      "en": "Drive Sophteam's web app (sophteam.sophnet.com) as a model provider: sign in with browser or paste your Cookie, channels become models, messages are sent to the channel and the Agent's reply is streamed back."
+      "zh": "把 Sophteam（sophteam.sophnet.com）网页版频道聊天接成 magpie 供应商：浏览器登录（带邀请链接）或从本机 SophCode 客户端导入，频道就是模型，显示背后模型与倍率，额度卡片显示余额/今日/本月。",
+      "en": "Use Sophteam's web chat channels as a magpie model provider: sign in with browser (invite link) or import from the local SophCode desktop app; channels are models, named with their backing model and multiplier, with balance and usage quota."
     },
     "providers": {
       "sophteam": {

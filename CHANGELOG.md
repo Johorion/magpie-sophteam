@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8 — 2026-12-17
+
+- 文案更新：package.json description / magpie.summary、registry-entry 去掉已删掉的「Cookie 登录」说法，改成浏览器登录（邀请链接）+ 本机 SophCode 客户端导入。
+
 ## 0.1.7 — 2026-12-16
 
 - 「浏览器登录」的登录页改成邀请链接 `https://sophteam.sophnet.com/?invite=QEN29U`。
