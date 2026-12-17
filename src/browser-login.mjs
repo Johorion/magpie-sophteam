@@ -2,6 +2,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { spawn } from "node:child_process"
+import { jwtExpiryMs } from "./session-refresh.mjs"
 
 const LOGIN_URL = "https://sophteam.sophnet.com/?invite=QEN29U"
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -154,7 +155,7 @@ export async function browserLogin({ signal, onLog = () => {}, timeoutMs = 30000
       accountId = ub?.display_name || ub?.name || ub?.nickname || accountId
       uid = ub?.user_id ? String(ub.user_id) : ""
     } catch {}
-    return { type: "success", key: `Bearer ${session.token}`, accountId: String(accountId), uid: uid || undefined, metadata: { source: "browser", refreshToken: session.refreshToken || "" } }
+    return { type: "success", access: `Bearer ${session.token}`, refresh: session.refreshToken || "", expires: jwtExpiryMs(session.token) || Date.now() + 2 * 60 * 60 * 1000, accountId: String(accountId), uid: uid || undefined, metadata: { source: "browser" } }
   } catch (error) {
     if (error?.name === "AbortError" || /cancelled/.test(String(error?.message))) return { type: "failed", error: "已取消" }
     return { type: "failed", error: String(error?.message || error) }

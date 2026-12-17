@@ -15,8 +15,9 @@ import { channelModel, fetchAgentModelId, fetchConversationItems, fetchConversat
 import { browserLogin } from "./src/browser-login.mjs"
 import { readUsage } from "./src/usage.mjs"
 import { importFromDesktop, readDesktopAuth } from "./src/desktop-import.mjs"
+import { jwtExpiryMs, refreshLoginSession, sessionFromRefresh } from "./src/session-refresh.mjs"
 
-const VERSION = "0.1.8"
+const VERSION = "0.1.9"
 const LOGIN_URL = "https://sophteam.sophnet.com/?invite=QEN29U"
 
 function forwardSignal(source, controller) {
@@ -117,6 +118,30 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
     timeoutMs: Number.isFinite(options?.timeoutMs) ? options.timeoutMs : 120000,
   }
   const baseUrl = String(options?.baseUrl || `${ORIGIN}/v1`).replace(/\/+$/, "")
+  const client = _input?.client
+
+  // 0.1.8 及以前登录的账号是 api 型（key + metadata.refreshToken）。magpie 只对 oauth 型账号
+  // 自动续期（host 的 renewAt 要求 type === "oauth"）。第一次用到旧账号时用 refreshToken 换一张
+  // 新票，并用 client.auth.set 把记录改写成 oauth 型 —— 不用重新登录，之后走自动续期。
+  const upgradeLegacyAuth = async (auth) => {
+    if (!auth || auth.type !== "api" || !auth.metadata?.refreshToken) return auth
+    try {
+      const next = await refreshLoginSession(fetchImpl, auth.metadata.refreshToken)
+      const upgraded = {
+        type: "oauth",
+        access: `Bearer ${next.token}`,
+        refresh: next.refreshToken,
+        expires: next.expires,
+        ...(auth.accountId ? { accountId: auth.accountId } : {}),
+        ...(auth.uid ? { uid: auth.uid } : {}),
+        ...(auth.metadata ? { metadata: auth.metadata } : {}),
+      }
+      if (typeof client?.auth?.set === "function") await client.auth.set({ path: { id: PROVIDER }, body: upgraded })
+      return upgraded
+    } catch {
+      return auth
+    }
+  }
 
   return {
     config: async (cfg) => {
@@ -134,6 +159,8 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
       provider: PROVIDER,
       icon: ICON,
       maxConcurrency: 2,
+      refreshLead: 15 * 60_000,
+      keepAlive: true,
 
       methods: [
         {
@@ -172,19 +199,26 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
       ],
 
       async refresh(auth) {
+        const refreshToken = String(auth?.refresh || auth?.metadata?.refreshToken || "").trim()
+        if (refreshToken) {
+          const next = await refreshLoginSession(fetchImpl, refreshToken)
+          return { access: `Bearer ${next.token}`, refresh: next.refreshToken, expires: next.expires }
+        }
+        if (auth?.type !== "api") return undefined
         try {
           const fresh = await readDesktopAuth()
           if (!fresh || !fresh.token) return undefined
-          const key = `Bearer ${fresh.token}`
-          if (auth?.key === key) return undefined
-          return { key, expires: fresh.expires || undefined }
+          const access = `Bearer ${fresh.token}`
+          if (auth?.access === access || auth?.key === access) return undefined
+          return { access, key: access, refresh: fresh.refreshToken || "", expires: fresh.expires || jwtExpiryMs(fresh.token) || undefined }
         } catch {
           return undefined
         }
       },
 
       async usage(getAuth) {
-        const auth = (await getAuth()) || {}
+        let auth = (await getAuth()) || {}
+        auth = await upgradeLegacyAuth(auth)
         const cred = credentialOf(auth)
         if (!cred) return { error: "尚未登录 Sophteam：请先登录", windows: [] }
         try {
@@ -196,7 +230,8 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
       },
 
       async loader(getAuth) {
-        const auth = (await getAuth()) || {}
+        let auth = (await getAuth()) || {}
+        auth = await upgradeLegacyAuth(auth)
         const cred = credentialOf(auth)
         return {
           baseURL: baseUrl,
@@ -293,4 +328,7 @@ export const _internal = {
   fetchAgentModelId,
   modelLabelOf,
   browserLogin,
+  jwtExpiryMs,
+  refreshLoginSession,
+  sessionFromRefresh,
 }

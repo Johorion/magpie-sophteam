@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.9 — 2026-12-17
+
+- 登录续期（像 SophCode 桌面端 / 网页端那样）：登录结果改存 OAuth 型记录（`access` / `refresh` / `expires`，`expires` 取 JWT 的 `exp`），
+  `auth.refreshLead: 15 分钟` + `keepAlive: true` —— magpie 到期前自动调 `auth.refresh` →
+  `POST /api/sys/login/refresh {refreshToken}` → 换回新 `token` / `refreshToken` / `expires`。
+- `auth.refresh` 也兼容旧版 api 型账号（`key` + `metadata.refreshToken`）：第一次 usage / loader 用到时用 refreshToken 换票，
+  并用 `client.auth.set` 改写成 oauth 记录，不用重新登录。
+- 续期返回 401 / 10023 / 10025 判 `signIn: expired`（要重新登录）；其他错误是可重试的普通失败。
+
 ## 0.1.8 — 2026-12-17
 
 - 文案更新：package.json description / magpie.summary、registry-entry 去掉已删掉的「Cookie 登录」说法，改成浏览器登录（邀请链接）+ 本机 SophCode 客户端导入。

@@ -1,6 +1,6 @@
 {
   "name": "magpie-sophteam",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "magpie / OpenCode 供应商插件：把 Sophteam（sophteam.sophnet.com）网页版频道聊天接成模型 —— 浏览器登录（邀请链接）或本机 SophCode 客户端导入，频道即模型，显示背后模型与倍率，含余额/用量额度。",
   "type": "module",
   "main": "./index.mjs",

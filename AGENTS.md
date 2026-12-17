@@ -44,8 +44,16 @@ agent (model: sophteam/ch_…) → magpie /v1/chat/completions
    明文 JSON：`{ auth: { token, refreshToken, expires, userInfo: { id, name, phoneNumber } } }`。
    这个 **Bearer token** 直接能用：`Authorization: Bearer <token>` → `/api/is_login` 200 `signed_in:true`、`/api/user`、`/api/digital-employee/home/conversations`（回 `{status:"ok",items:[...]}`，不是 `conversations` 字段）。
    桌面版 `sophteam/state.bin` 还有 accountId/org_id/device 映射（同 v10 加密）。
-   实测：导入后 7 个频道（小弗/GLM/指挥官/Qwen/DeepSeek/Kimi/超级团队）。token 1 小时过期（expires 14:24Z→16:24Z 等）→ `auth.refresh` 重读该文件（桌面版会续）拿新 token。
+   实测：导入后 7 个频道（小弗/GLM/指挥官/Qwen/DeepSeek/Kimi/超级团队）。token 约 2 小时过期（JWT exp）→ 用 refreshToken 调 `POST /api/sys/login/refresh` 续期（见下第 9 条）。
    桌面版数据目录只在 `%APPDATA%\@sophclaw\desktop` 找到（不是 `%LOCALAPPDATA%`）。
+9. **登录续期（和网页端 / 桌面端同一个接口）**：`POST /api/sys/login/refresh`，body `{ refreshToken }` →
+   `{ status: 0, result: { token, expires, refreshToken, refreshExpires } }`。`expires` 是 `2026-12-17T10:46:50.521+08:00` 这种字符串，
+   JWT 的 `exp`（秒）与它一致。网页端在 exp 前 60 秒调（`fc()` → `pc("/login/refresh", {refreshToken})`）；
+   桌面端在 `expiresAt - now < 24h` 时调（`refreshSophnetSession` → `${platformBase}/sys/login/refresh`）。
+   401 / status 10023 / 10025 = 登录已失效（`signIn: "expired"`）；其他失败可重试。
+   登录结果现在是 OAuth 型记录 `{ type:"oauth", access:"Bearer <token>", refresh:<refreshToken>, expires:<ms> }`，
+   `auth.refreshLead: 15 分钟` + `keepAlive: true` → magpie 到期前自动调 `auth.refresh`。
+   旧 api 型账号（key + metadata.refreshToken）在 usage / loader 第一次用到时用 refreshToken 换票，并用 `client.auth.set` 改写成 oauth 记录。
 
 ## 三、静默坑
 

@@ -3,6 +3,7 @@ import { spawn } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { jwtExpiryMs } from "./session-refresh.mjs"
 
 const DPAPI_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
@@ -136,13 +137,14 @@ export async function importFromDesktop() {
     return { type: "failed", error: `读取 SophCode 客户端登录态失败：${error?.message || error}` }
   }
   if (!auth) return { type: "failed", error: "没找到 SophCode 客户端的登录态（请先打开 SophCode 并登录）" }
-  if (auth.expires && auth.expires < Date.now()) return { type: "failed", error: "SophCode 客户端的登录态已过期，请重新打开客户端登录" }
+  if (auth.expires && auth.expires < Date.now() && !auth.refreshToken) return { type: "failed", error: "SophCode 客户端的登录态已过期，请重新打开客户端登录" }
   return {
     type: "success",
-    key: `Bearer ${auth.token}`,
-    expires: auth.expires || undefined,
+    access: `Bearer ${auth.token}`,
+    refresh: auth.refreshToken || "",
+    expires: auth.expires || jwtExpiryMs(auth.token) || 0,
     accountId: auth.accountId,
     uid: auth.uid || undefined,
-    metadata: { source: "sophcode-desktop", refreshToken: auth.refreshToken, expires: auth.expires || 0 },
+    metadata: { source: "sophcode-desktop" },
   }
 }
