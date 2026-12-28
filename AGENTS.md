@@ -1,6 +1,6 @@
 # AGENTS.md — magpie-sophteam 执行者入口
 
-先读这个，再动代码。契约字段见 `D:\项目\反代\baijiu666\magpie-PhanthyCode\HOOKS.md`，官方行为见 https://usemagpie.ai/docs/zh/plugins 。任务：把 Sophteam 网页版频道聊天接成 magpie 供应商（不是 API 平台，没有 OpenAI 兼容接口）。
+先读这个，再动代码。契约字段见 `D:\项目\反代\baijiu666\magpie-PhanthyCode\HOOKS.md`，官方行为见 https://usemagpie.ai/docs/zh/plugins 。任务：把 Sophteam 网页版频道聊天和 SophNet 开放平台（`https://www.sophnet.com/api/open-apis/v1`）接成 magpie 供应商。
 
 ## 一、这个插件的形状
 
@@ -18,6 +18,7 @@ agent (model: sophteam/ch_…) → magpie /v1/chat/completions
 | `src/context.mjs` | 域名、端点、图标、默认频道 |
 | `src/chat.mjs` | authHeaders（Cookie + X-CSRF-Token / Bearer）、apiFetch、promptTextOf、sortMessages、listMessages、sendMessage、waitForReply、chatOnce |
 | `src/models.mjs` | 频道 → 模型条目、会话列表 → 模型表、resolveChannel |
+| `src/sophnet-api.mjs` | API Key 账号识别、`/models` 条目映射、`/chat/completions` 转发、余额/本月用量、Key 校验 |
 | `index.mjs` | 装配：config / auth(loader) / provider.models；fake upstream 在 loader.fetch 里 |
 
 ## 二、上游事实（2026-12-16 从网页 bundle 逆向）
@@ -54,6 +55,14 @@ agent (model: sophteam/ch_…) → magpie /v1/chat/completions
    登录结果现在是 OAuth 型记录 `{ type:"oauth", access:"Bearer <token>", refresh:<refreshToken>, expires:<ms> }`，
    `auth.refreshLead: 15 分钟` + `keepAlive: true` → magpie 到期前自动调 `auth.refresh`。
    旧 api 型账号（key + metadata.refreshToken）在 usage / loader 第一次用到时用 refreshToken 换票，并用 `client.auth.set` 改写成 oauth 记录。
+
+## 二点五、API Key 模式（0.2.0 起）
+
+- 登录方式 `SophNet API Key`：`type: "api"` + `prompts`（password `apiKey`）+ `authorize`，校验通过后存 `{ type:"api", key, metadata:{ source:"sophnet-openapi" } }`。
+- 账号判别 `isSophnetApiKey(auth)`：先看 `metadata.source`，再看 `type === "api"` 且 key 不含 `=` / `;`、不以 `Bearer ` 开头。
+- API Key 账号：`loader.baseURL = https://www.sophnet.com/api/open-apis/v1`，`loader.fetch` 把 `/chat/completions`、`/models` 透传（SSE 原样），`provider.models` 拉 `/models` 并映射能力/价格，`auth.usage` 调 `/projects/balance` + `/projects/usage_detail`，`auth.refresh` 返回 `undefined`。
+- 上游 401/403 或 `APIKEY_ERROR`（422）→ `401 session_expired`；其余 OpenAI 风格错误补 `error.code`，平台风格 `{status, message}` 归一成 `{error:{code,message}}`。
+- 频道账号（Cookie / OAuth / 桌面导入）路径保持不变。
 
 ## 三、静默坑
 

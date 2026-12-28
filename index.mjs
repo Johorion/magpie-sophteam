@@ -7,6 +7,7 @@ import {
   PROVIDER,
   PROVIDER_NAME,
   SDK,
+  SOPHNET_API_BASE,
   USER_AGENT,
   WEBSITE,
 } from "./src/context.mjs"
@@ -16,8 +17,19 @@ import { browserLogin } from "./src/browser-login.mjs"
 import { readUsage } from "./src/usage.mjs"
 import { importFromDesktop, readDesktopAuth } from "./src/desktop-import.mjs"
 import { jwtExpiryMs, refreshLoginSession, sessionFromRefresh } from "./src/session-refresh.mjs"
+import {
+  apiKeyOf,
+  buildSophnetUsage,
+  fetchSophnetModels,
+  isSophnetApiKey,
+  maskedKey,
+  modelEntryOf,
+  proxySophnetApi,
+  readSophnetUsage,
+  validateSophnetKey,
+} from "./src/sophnet-api.mjs"
 
-const VERSION = "0.1.9"
+const VERSION = "0.2.0"
 const LOGIN_URL = "https://sophteam.sophnet.com/?invite=QEN29U"
 
 function forwardSignal(source, controller) {
@@ -118,6 +130,7 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
     timeoutMs: Number.isFinite(options?.timeoutMs) ? options.timeoutMs : 120000,
   }
   const baseUrl = String(options?.baseUrl || `${ORIGIN}/v1`).replace(/\/+$/, "")
+  const sophnetBaseUrl = String(options?.apiBaseUrl || SOPHNET_API_BASE).replace(/\/+$/, "")
   const client = _input?.client
 
   // 0.1.8 及以前登录的账号是 api 型（key + metadata.refreshToken）。magpie 只对 oauth 型账号
@@ -196,9 +209,44 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
             }
           },
         },
+        {
+          type: "api",
+          label: "SophNet API Key",
+          labels: { en: "SophNet API Key", zh: "SophNet API Key" },
+          placeholder: "粘贴 SophNet API Key（sk-…）",
+          prompts: [
+            {
+              type: "password",
+              key: "apiKey",
+              message: "粘贴 SophNet 开放平台 API Key",
+              messages: { zh: "粘贴 SophNet 开放平台 API Key", en: "Paste your SophNet API key" },
+              placeholder: "sk-…",
+              validate: (value) => (String(value || "").trim() ? undefined : "API Key 不能为空"),
+            },
+          ],
+          async authorize(inputs = {}, { signal } = {}) {
+            const key = String(inputs?.apiKey ?? "").replace(/^Bearer\s+/i, "").trim()
+            if (!key) return { type: "failed", error: "API Key 不能为空" }
+            try {
+              const check = await validateSophnetKey(key, { fetchImpl, signal })
+              if (!check.ok) {
+                return {
+                  type: "failed",
+                  error: check.status === 401 || check.status === 403 || check.status === 422
+                    ? "API Key 校验失败：Key 无效或已失效"
+                    : `API Key 校验失败（HTTP ${check.status}）`,
+                }
+              }
+            } catch (error) {
+              return { type: "failed", error: `API Key 校验失败：${String(error?.message || error)}` }
+            }
+            return { type: "success", key, metadata: { source: "sophnet-openapi" } }
+          },
+        },
       ],
 
       async refresh(auth) {
+        if (isSophnetApiKey(auth)) return undefined
         const refreshToken = String(auth?.refresh || auth?.metadata?.refreshToken || "").trim()
         if (refreshToken) {
           const next = await refreshLoginSession(fetchImpl, refreshToken)
@@ -221,6 +269,15 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
         auth = await upgradeLegacyAuth(auth)
         const cred = credentialOf(auth)
         if (!cred) return { error: "尚未登录 Sophteam：请先登录", windows: [] }
+        if (isSophnetApiKey(auth)) {
+          try {
+            const usage = await readSophnetUsage(cred, { fetchImpl, now: () => new Date(timing.now()) })
+            return { user: maskedKey(cred), ...usage }
+          } catch (error) {
+            if (error?.signIn === "expired") return { error: "SophNet API Key 无效或已过期，请重新登录", windows: [], signIn: "expired" }
+            return { error: `SophNet 额度查询失败：${(error && error.message) || error}`, windows: [] }
+          }
+        }
         try {
           return await readUsage(fetchImpl, cred)
         } catch (error) {
@@ -233,6 +290,23 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
         let auth = (await getAuth()) || {}
         auth = await upgradeLegacyAuth(auth)
         const cred = credentialOf(auth)
+        if (isSophnetApiKey(auth)) {
+          return {
+            baseURL: sophnetBaseUrl,
+            apiKey: cred,
+            headers: { "user-agent": USER_AGENT },
+            async fetch(input, init) {
+              if (!cred) return errorResponse(401, "sign_in_required", "尚未登录 Sophteam：请先粘贴 SophNet API Key")
+              try {
+                return await proxySophnetApi(fetchImpl, cred, input, init, { baseUrl: sophnetBaseUrl })
+              } catch (error) {
+                if (error?.name === "AbortError") return errorResponse(499, "client_canceled", "请求已取消")
+                if (error?.signIn === "expired") return errorResponse(401, "session_expired", error.message)
+                return errorResponse(502, "upstream_error", String(error?.message || error))
+              }
+            },
+          }
+        }
         return {
           baseURL: baseUrl,
           apiKey: cred,
@@ -271,6 +345,28 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
     provider: {
       id: PROVIDER,
       async models(provider, { auth } = {}) {
+        if (isSophnetApiKey(auth)) {
+          const key = apiKeyOf(auth)
+          if (!key) return provider.models
+          try {
+            const list = await fetchSophnetModels(key, { fetchImpl })
+            if (!list.length) return provider.models
+            const out = {}
+            for (const item of list) {
+              const entry = modelEntryOf(item)
+              if (!entry) continue
+              out[entry.id] = entry
+            }
+            return Object.keys(out).length ? out : provider.models
+          } catch (error) {
+            if (error?.signIn === "expired") {
+              const expired = new Error("SophNet API Key 无效或已过期，请重新登录")
+              expired.signIn = "expired"
+              throw expired
+            }
+            return provider.models
+          }
+        }
         const cred = credentialOf(auth)
         if (!cred) return provider.models
         try {
@@ -306,12 +402,18 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
         }
       },
     },
+
+    "chat.headers": async (input, output) => {
+      if (input?.model?.providerID !== PROVIDER) return
+      output.headers["x-sophnet-client"] = `magpie-sophteam/${VERSION}`
+    },
   }
 }
 
 export const _internal = {
   VERSION,
   API_BASE,
+  SOPHNET_API_BASE,
   estimateTokens,
   credentialOf,
   promptTextOf,
@@ -331,4 +433,13 @@ export const _internal = {
   jwtExpiryMs,
   refreshLoginSession,
   sessionFromRefresh,
+  isSophnetApiKey,
+  apiKeyOf,
+  maskedKey,
+  modelEntryOf,
+  fetchSophnetModels,
+  proxySophnetApi,
+  validateSophnetKey,
+  buildSophnetUsage,
+  readSophnetUsage,
 }

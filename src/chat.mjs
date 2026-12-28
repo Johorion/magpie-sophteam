@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { ENDPOINTS, ORIGIN } from "./context.mjs"
+import { ENDPOINTS, ORIGIN, USER_AGENT } from "./context.mjs"
 
 export function signInExpired(message) {
   const error = new Error(String(message || "Sophteam 登录态失效，请重新粘贴 Cookie"))
@@ -30,7 +30,7 @@ export async function apiFetch(fetchImpl, pathOrUrl, { cred, method = "GET", bod
     accept: "application/json",
     origin: ORIGIN,
     referer: `${ORIGIN}/`,
-    "user-agent": "magpie-sophteam/0.1.0",
+    "user-agent": USER_AGENT,
     ...authHeadersOf(cred),
     ...(headers || {}),
   })

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 — 2026-12-28
+
+- 新增登录方式「SophNet API Key」：在插件登录框里粘贴 SophNet 开放平台 API Key，
+  `authorize` 先调 `GET https://www.sophnet.com/api/open-apis/projects/balance` 校验 Key
+  （无效返回 `failed`），成功后账号带 `metadata.source = "sophnet-openapi"`。
+- API Key 账号走 `https://www.sophnet.com/api/open-apis/v1` 的 OpenAI 兼容端点：
+  - `provider.models` 拉 `/models` 并按 OpenRouter 风格字段映射模型能力/上下文/价格；
+  - `loader.fetch` 把 `/chat/completions`、`/models` 透传到开放平台（流式 SSE 原样返回），
+    `model` 上残留的 `sophteam/` 前缀会被去掉；
+  - 上游 401/403 或 `APIKEY_ERROR`（422）归一成 `401 session_expired`。
+- API Key 账号的 `auth.usage` 用 `/projects/balance` + `/projects/usage_detail` 出余额/本月用量卡片；
+  `auth.refresh` 对 API Key 账号返回 `undefined`（不再尝试读本机 SophCode 客户端）。
+- 浏览器登录、本机 SophCode 客户端导入、旧版 `api` 型账号升级为 OAuth 的路径保持不变；
+  Cookie 凭证（含 `=` / `;`）和 Bearer / OAuth 不会被误判成 API Key。
+- 修测试夹具时间炸弹：`tests/session-refresh.test.mjs` 的过期时间改到 2099。
+
 ## 0.1.9 — 2026-12-17
 
 - 登录续期（像 SophCode 桌面端 / 网页端那样）：登录结果改存 OAuth 型记录（`access` / `refresh` / `expires`，`expires` 取 JWT 的 `exp`），

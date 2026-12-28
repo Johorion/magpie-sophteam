@@ -65,7 +65,7 @@ test("旧 api 型账号第一次被 usage 用到时升级为 oauth 记录（clie
   const fetchImpl = async (url) => {
     const u = String(url)
     if (u.includes("/api/sys/login/refresh")) {
-      return json({ status: 0, result: { token: fakeJwt(1900000000), refreshToken: "rt2", expires: "2026-12-17T10:00:00+08:00" } })
+      return json({ status: 0, result: { token: fakeJwt(1900000000), refreshToken: "rt2", expires: "2099-12-17T10:00:00+08:00" } })
     }
     if (u.includes("/api/user")) return json({ display_name: "用户2728", org_id: "" })
     return json({}, 404)

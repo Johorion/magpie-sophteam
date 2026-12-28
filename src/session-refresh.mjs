@@ -1,4 +1,4 @@
-import { ORIGIN } from "./context.mjs"
+import { ORIGIN, USER_AGENT } from "./context.mjs"
 import { signInExpired } from "./chat.mjs"
 
 const DEFAULT_TTL_MS = 2 * 60 * 60 * 1000
@@ -46,7 +46,7 @@ export async function refreshLoginSession(fetchImpl, refreshToken, { signal } = 
       "content-type": "application/json",
       origin: ORIGIN,
       referer: `${ORIGIN}/`,
-      "user-agent": "magpie-sophteam/0.1.9",
+      "user-agent": USER_AGENT,
     },
     body: JSON.stringify({ refreshToken: value }),
     ...(signal ? { signal } : {}),
