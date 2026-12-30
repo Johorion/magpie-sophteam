@@ -145,6 +145,63 @@ test("provider.models 从会话列表拿频道", async () => {
   assert.equal(out[CH].name, "测试频道")
 })
 
+function catalogBackend({ models, catalog } = {}) {
+  const fetchImpl = async (input) => {
+    const url = String(input && input.url ? input.url : input)
+    if (url.includes("/digital-employee/home/")) {
+      return json({
+        items: [
+          { ch_id: CH, name: "DeepSeek", peer: { member_id: "agt_ds" } },
+          { ch_id: "ch_other", name: "小弗" },
+        ],
+      })
+    }
+    if (url.includes("/api/digital-employee/models")) {
+      return json({ items: models ?? [{ id: "model-dfmodel", display_name: "DeepSeek-V4.1-Flash-1017", price_factor: 0.2 }] })
+    }
+    if (url.includes("/api/digital-employee/agents/agt_ds")) {
+      return json({ agent: { model: "model-dfmodel" } })
+    }
+    if (url.includes("model-catalog/text")) {
+      return json({
+        status: 0,
+        result: { models: catalog ?? [{ id: "DeepSeek-V4.1-Flash-1017", context_length: 1000000, max_tokens: 32768 }] },
+      })
+    }
+    return json({ message: "not found" }, 404)
+  }
+  return fetchImpl
+}
+
+test("provider.models 频道模型的上下文/输出上限取上游官方目录", async () => {
+  const plugin = await SophteamPlugin({}, { fetch: catalogBackend() })
+  const out = await plugin.provider.models({ models: {} }, { auth: { type: "oauth", access: "Bearer tok" } })
+  assert.equal(out[CH].limit.context, 1000000)
+  assert.equal(out[CH].limit.output, 32768)
+  assert.match(out[CH].name, /DeepSeek-V4\.1-Flash-1017/)
+})
+
+test("provider.models 上游没给上下文/输出时留 0，不编造", async () => {
+  const plugin = await SophteamPlugin({}, { fetch: catalogBackend({ models: [], catalog: [] }) })
+  const out = await plugin.provider.models({ models: {} }, { auth: { type: "oauth", access: "Bearer tok" } })
+  assert.equal(out[CH].limit.context, 0)
+  assert.equal(out[CH].limit.output, 0)
+  assert.equal(out[CH].name, "DeepSeek")
+})
+
+test("provider.models 官方目录请求失败时不影响频道列表", async () => {
+  const base = catalogBackend()
+  const fetchImpl = async (input, init) => {
+    const url = String(input && input.url ? input.url : input)
+    if (url.includes("model-catalog/text")) return json({ message: "boom" }, 500)
+    return base(input, init)
+  }
+  const plugin = await SophteamPlugin({}, { fetch: fetchImpl })
+  const out = await plugin.provider.models({ models: {} }, { auth: { type: "oauth", access: "Bearer tok" } })
+  assert.equal(out[CH].limit.context, 0)
+  assert.equal(out[CH].limit.output, 0)
+})
+
 test("desktop-import 能解 Electron safeStorage v10 密文", async () => {
   const { createCipheriv, randomBytes } = await import("node:crypto")
   const key = randomBytes(32)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 — 2026-12-30
+
+- 上下文/输出上限不再写死，改成上游给多少就是多少：
+  - 频道模型：用频道 Agent 背后的模型（`/api/digital-employee/models` 的 `display_name`）去官方模型目录
+    `GET https://sophnet.com/sophclaw/sys/openclaw/model-catalog/text` 匹配 `context_length` / `max_tokens`；
+  - API Key 模式：只取 SophNet `/models` 返回的 `context_length` / `top_provider.max_completion_tokens`；
+  - 上游没给或匹配不到就留 0（magpie 不显示假数字），删掉 200000/32000 与 128000 的兜底。
+  - 官方目录请求失败不影响频道列表，只是这几个模型不带上下文/输出上限。
+
 ## 0.2.0 — 2026-12-28
 
 - 新增登录方式「SophNet API Key」：在插件登录框里粘贴 SophNet 开放平台 API Key，

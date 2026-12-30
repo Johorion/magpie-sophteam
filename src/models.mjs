@@ -1,4 +1,4 @@
-import { DEFAULT_CHANNEL_ID, DEFAULT_CHANNEL_NAME, ENDPOINTS, ORIGIN, SDK } from "./context.mjs"
+import { DEFAULT_CHANNEL_ID, DEFAULT_CHANNEL_NAME, ENDPOINTS, MODEL_CATALOG_URL, ORIGIN, SDK } from "./context.mjs"
 import { apiFetch } from "./chat.mjs"
 
 const input = { text: true, image: false, audio: false, video: false, pdf: false }
@@ -10,7 +10,7 @@ export function channelModel(id, name, extra = {}) {
     name: title,
     api: { id, url: `${ORIGIN}/v1`, npm: SDK },
     status: "active",
-    limit: { context: 200000, output: 32000 },
+    limit: { context: 0, output: 0 },
     tool_call: false,
     toolcall: false,
     attachment: false,
@@ -72,6 +72,35 @@ export async function fetchModelCatalogue(fetchImpl, cred, { signal } = {}) {
     })
   }
   return out
+}
+
+function limitNumber(value) {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0
+}
+
+export function normalizeModelName(value) {
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "")
+}
+
+export async function fetchSophnetModelCatalog(fetchImpl, cred, { signal } = {}) {
+  const res = await apiFetch(fetchImpl, MODEL_CATALOG_URL, { cred, signal })
+  if (!res.ok) throw new Error(`SophNet 模型目录 HTTP ${res.status}`)
+  const body = await res.json().catch(() => null)
+  const list = Array.isArray(body?.result?.models) ? body.result.models : []
+  const out = new Map()
+  for (const item of list) {
+    const key = normalizeModelName(item?.id ?? item?.name)
+    if (!key) continue
+    out.set(key, { context: limitNumber(item?.context_length), output: limitNumber(item?.max_tokens) })
+  }
+  return out
+}
+
+export function modelLimitOf(name, catalog) {
+  const key = normalizeModelName(name)
+  if (!key || typeof catalog?.get !== "function") return null
+  return catalog.get(key) || null
 }
 
 export async function fetchAgentModelId(fetchImpl, cred, agentId, { signal } = {}) {

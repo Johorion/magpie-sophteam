@@ -64,6 +64,17 @@ agent (model: sophteam/ch_…) → magpie /v1/chat/completions
 - 上游 401/403 或 `APIKEY_ERROR`（422）→ `401 session_expired`；其余 OpenAI 风格错误补 `error.code`，平台风格 `{status, message}` 归一成 `{error:{code,message}}`。
 - 频道账号（Cookie / OAuth / 桌面导入）路径保持不变。
 
+## 二点六、模型上限取上游（0.2.1 起）
+
+- 频道模型（`sophteam/ch_…`）：`channelModel` 默认 `limit: { context: 0, output: 0 }`，不再写死 200000/32000。
+  `provider.models` 经 `/api/digital-employee/agents/{id}` 拿 Agent 的模型 id，再用 `/api/digital-employee/models` 的 `display_name`
+  去官方模型目录 `GET https://sophnet.com/sophclaw/sys/openclaw/model-catalog/text`（`result.models[].id` 归一化后匹配）
+  取 `context_length` → `limit.context`、`max_tokens` → `limit.output`。匹配不到或接口失败 → 0（magpie 不显示上下文）。
+- API Key 模式 `modelEntryOf`：`context_length` / `top_provider.max_completion_tokens` 有就用，没有就是 0（不再 128000 兜底）。
+- 实测（2026-12-30，官方目录 16 个模型）：`DeepSeek-V4.1-Flash-1017` = 1,000,000 / 32,768；`GLM-5.3` = 1,000,000 / 16,384；
+  `Kimi-K3.1-Pro` = 1,000,000 / 65,536；`Qwen3.8-Max` = 1,000,000 / 131,072。Sophteam 的 `Qwen4-Max-Preview`、`MiniMax-M3.1-Flash`、
+  `GLM-5.3-Flash`、`Qwen3.8-Flash`、`DeepSeek-V4-Pro` 在官方目录里没有同名条目，所以是 0（不猜）。
+
 ## 三、静默坑
 
 | # | 症状 | 判据 |

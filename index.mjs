@@ -12,7 +12,7 @@ import {
   WEBSITE,
 } from "./src/context.mjs"
 import { chatOnce, listMessages, promptTextOf, sendMessage, sortMessages, waitForReply } from "./src/chat.mjs"
-import { channelModel, fetchAgentModelId, fetchConversationItems, fetchConversations, fetchModelCatalogue, modelLabelOf, resolveChannel, staticModelMap } from "./src/models.mjs"
+import { channelModel, fetchAgentModelId, fetchConversationItems, fetchConversations, fetchModelCatalogue, fetchSophnetModelCatalog, modelLabelOf, modelLimitOf, resolveChannel, staticModelMap } from "./src/models.mjs"
 import { browserLogin } from "./src/browser-login.mjs"
 import { readUsage } from "./src/usage.mjs"
 import { importFromDesktop, readDesktopAuth } from "./src/desktop-import.mjs"
@@ -29,7 +29,7 @@ import {
   validateSophnetKey,
 } from "./src/sophnet-api.mjs"
 
-const VERSION = "0.2.0"
+const VERSION = "0.2.1"
 const LOGIN_URL = "https://sophteam.sophnet.com/?invite=QEN29U"
 
 function forwardSignal(source, controller) {
@@ -376,17 +376,23 @@ export const SophteamPlugin = async (_input = {}, options = {}) => {
           try {
             catalogue = await fetchModelCatalogue(fetchImpl, cred)
           } catch {}
+          let catalog = new Map()
+          try {
+            catalog = await fetchSophnetModelCatalog(fetchImpl, cred)
+          } catch {}
           const entries = await Promise.all(
             items.map(async (item) => {
               let label = item.name
-              if (item.agentId && catalogue.size) {
+              let limit = null
+              if (item.agentId) {
                 try {
                   const modelId = await fetchAgentModelId(fetchImpl, cred, item.agentId)
                   const meta = catalogue.get(modelId)
                   if (meta) label = modelLabelOf(item.name, meta)
+                  limit = modelLimitOf(meta?.displayName ?? modelId, catalog)
                 } catch {}
               }
-              return [item.id, channelModel(item.id, label)]
+              return [item.id, channelModel(item.id, label, limit ? { limit } : {})]
             }),
           )
           const live = Object.fromEntries(entries)
@@ -427,6 +433,8 @@ export const _internal = {
   fetchConversations,
   fetchConversationItems,
   fetchModelCatalogue,
+  fetchSophnetModelCatalog,
+  modelLimitOf,
   fetchAgentModelId,
   modelLabelOf,
   browserLogin,

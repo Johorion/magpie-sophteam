@@ -22,6 +22,7 @@
 
 - 频道账号：模型 id = 频道 id（例如 `sophteam/ch_2a989cfd92f44f55a24ea0237d6be415`），显示名带背后模型与倍率（`DeepSeek · DeepSeek-V4.1-Flash-1017 (0.2x)`）。频道列表来自 `GET /api/digital-employee/home/conversations`。
 - API Key 账号：模型 id = 开放平台模型 id（例如 `sophteam/DeepSeek-V4.1-Flash-1214`），能力/上下文/价格取自 `/models` 返回。
+- 上下文/输出上限取上游：频道模型按背后模型的显示名去官方模型目录（`https://sophnet.com/sophclaw/sys/openclaw/model-catalog/text`）匹配 `context_length` / `max_tokens`；API Key 模型只取 SophNet `/models` 返回的字段。上游没给就留 0，不写死默认值。
 
 ## 注意
 

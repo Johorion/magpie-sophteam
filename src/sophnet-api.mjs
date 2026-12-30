@@ -67,8 +67,8 @@ export function modelEntryOf(raw) {
   const params = Array.isArray(raw?.supported_parameters) ? raw.supported_parameters : []
   const reasoning = params.includes("reasoning") || params.includes("include_reasoning") || params.includes("reasoning_effort")
   const toolcall = params.includes("tools")
-  const context = Number(raw?.context_length || raw?.top_provider?.context_length || 0) || 128000
-  const output = Number(raw?.top_provider?.max_completion_tokens || 0) || 128000
+  const context = Number(raw?.context_length || raw?.top_provider?.context_length || 0) || 0
+  const output = Number(raw?.top_provider?.max_completion_tokens || 0) || 0
   const pricing = raw?.pricing ?? {}
   const perMillion = (value) => {
     const n = Number(value)

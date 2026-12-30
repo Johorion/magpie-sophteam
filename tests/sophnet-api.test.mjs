@@ -97,6 +97,18 @@ test("provider.models API Key 模式从 SophNet /models 返回并映射能力", 
   assert.ok(seen.some((s) => s.url === `${SOPHNET_API_BASE}/models` && s.headers.get("authorization") === `Bearer ${API_KEY}`))
 })
 
+test("provider.models API Key 模式上游不给上下文/输出时留 0", async () => {
+  const fetchImpl = async (input) => {
+    const url = String(input && input.url ? input.url : input)
+    if (url === `${SOPHNET_API_BASE}/models`) return json({ data: [{ id: "DeepSeek-V4.1-Flash-1214", object: "model" }] })
+    return json({ message: "not found" }, 404)
+  }
+  const plugin = await SophteamPlugin({}, { fetch: fetchImpl })
+  const out = await plugin.provider.models({ models: {} }, { auth: apiAuth })
+  assert.equal(out["DeepSeek-V4.1-Flash-1214"].limit.context, 0)
+  assert.equal(out["DeepSeek-V4.1-Flash-1214"].limit.output, 0)
+})
+
 test("loader API Key 模式 baseURL 与转发到 www.sophnet.com/api/open-apis/v1/chat/completions", async () => {
   const { fetchImpl, seen } = apiBackend()
   const plugin = await SophteamPlugin({}, { fetch: fetchImpl })
