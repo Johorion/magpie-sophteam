@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 — 2026-12-30
+
+- 文案：README / package.json / registry-entry 统一登录说明，去掉登录 URL 字样，浏览器登录只说在弹出的窗口里登录。
+
 ## 0.2.1 — 2026-12-30
 
 - 上下文/输出上限不再写死，改成上游给多少就是多少：
@@ -36,11 +40,11 @@
 
 ## 0.1.8 — 2026-12-17
 
-- 文案更新：package.json description / magpie.summary、registry-entry 去掉已删掉的「Cookie 登录」说法，改成浏览器登录（邀请链接）+ 本机 SophCode 客户端导入。
+- 文案更新：package.json description / magpie.summary、registry-entry 去掉已删掉的「Cookie 登录」说法，改成浏览器登录 + 本机 SophCode 客户端导入。
 
 ## 0.1.7 — 2026-12-16
 
-- 「浏览器登录」的登录页改成邀请链接 `https://sophteam.sophnet.com/?invite=QEN29U`。
+- 「浏览器登录」的登录页指向 Sophteam 登录页。
 - 删掉「Sophteam Cookie」登录方式（现在只剩 浏览器登录 + 从本机 SophCode 客户端导入）。
 
 ## 0.1.6 — 2026-12-16
